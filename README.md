@@ -6,21 +6,36 @@ side by side, and let an AI Judge produce one combined answer.
 ## Tech stack
 Java 21 · Spring Boot · Spring Security · Spring Data JPA · MySQL · HTML/CSS/JS
 
-## Run
-1. Install JDK 21
-2. Open this folder in VS Code (with "Extension Pack for Java")
-3. Open `MultiMindApplication.java` and click **Run**
-4. Visit http://localhost:8080
+## Run locally
+1. Install JDK 21 and Maven.
+2. Run `Copy-Item .env.example .env` in PowerShell (or copy the file manually), then fill in the provider keys you use.
+3. Start the app with `mvn spring-boot:run` (or run `MultiMindApplication` from your IDE).
+4. Visit http://localhost:8080.
 
-## Demo backend
-The current backend is an in-memory demo: login and registration accept any input,
-provider answers and judging are mock responses, and chat history is lost when the
-app restarts. It does not call external AI services or require API keys or MySQL.
-Do not use this demo authentication for real accounts or sensitive data.
+The app loads `.env` locally. You can instead set the same variables in your shell or IDE
+run configuration. Restart the backend after changing keys. `.env` is ignored by Git;
+never commit keys or put them in browser code.
 
-## Security
-Real API key storage and encryption are not implemented yet.
+## Provider setup
 
-## Status
-Frontend and demo API are available. Persistent storage, real authentication,
-and AI provider integrations are not implemented yet.
+| Environment variable | Provider | Get a key |
+|---|---|---|
+| `OPENAI_API_KEY` | OpenAI text and image generation | [OpenAI API keys](https://platform.openai.com/api-keys) |
+| `GEMINI_API_KEY` | Google Gemini text | [Google AI Studio](https://aistudio.google.com/app/apikey) |
+| `ANTHROPIC_API_KEY` | Anthropic Claude text | [Anthropic Console](https://console.anthropic.com/settings/keys) |
+
+Only configured providers are enabled in the dashboard. Each comparison calls the
+selected provider's API from the Spring Boot backend. The **Generate image (OpenAI)**
+button uses OpenAI's `gpt-image-1` API and renders the returned image in the dashboard.
+Provider accounts may require billing or model access. Missing keys and provider/API
+errors are shown as actionable errors; the app does not substitute mock AI answers.
+
+The current UI offers `gpt-4.1-mini`, `gemini-2.5-flash`, and
+`claude-3-5-haiku-latest` for text. Select one or more configured models to compare.
+
+## Current limitations
+
+Login and registration remain placeholders, and conversation history is in memory and
+is lost when the server restarts. Do not use the demo authentication for real accounts
+or sensitive data. Provider requests are made with your configured provider accounts
+and are subject to their terms, availability, and billing.

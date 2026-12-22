@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-let providers = [], conversationId = null, lastResponses = [];
+let providers = [], conversationId = null;
 
 async function api(path, options = {}) {
   const r = await fetch(path, {
@@ -25,13 +25,14 @@ async function loadProviders() {
       const cb = Object.assign(document.createElement('input'),
         { type: 'checkbox', disabled: !p.enabled, value: p.id });
       cb.style.width = 'auto';
-      const name = document.createElement('span'); name.textContent = p.name;
+      const name = document.createElement('span');
+      name.textContent = p.name + (p.enabled ? '' : ' (configure API key)');
       const sel = document.createElement('select'); sel.dataset.provider = p.id;
       (p.models || []).forEach(m => sel.add(new Option(m, m)));
       chip.append(cb, name, sel);
       box.append(chip);
     });
-  } catch (e) { $('#providers').textContent = 'Providers will appear here after the backend is built (Phase 4). ' + e.message; }
+  } catch (e) { $('#providers').textContent = 'Could not load provider configuration. ' + e.message; }
 }
 const selected = () => [...document.querySelectorAll('#providers input:checked')].map(cb => ({
   provider: cb.value,
@@ -48,6 +49,13 @@ function makeCard(r) {
   const meta = document.createElement('div'); meta.className = 'meta';
   if (r.loading) { h.append(Object.assign(document.createElement('div'), { className: 'spinner' })); }
   else if (r.error) body.textContent = r.error;
+  else if (r.imageDataUrl) {
+    const image = document.createElement('img');
+    image.src = r.imageDataUrl;
+    image.alt = r.prompt || 'AI-generated image';
+    meta.textContent = `${r.latencyMs ?? '?'} ms`;
+    card.append(h, image, meta); return card;
+  }
   else {
     body.textContent = r.content;
     meta.textContent = `${r.latencyMs ?? '?'} ms · ${r.totalTokens ?? 'n/a'} tokens`;
@@ -68,12 +76,37 @@ $('#generate').onclick = async () => {
   $('#generate').disabled = true;
   try {
     const res = await api('/api/chat/compare', { method: 'POST', body: JSON.stringify({ conversationId, prompt, models: chosen }) });
-    conversationId = res.conversationId; lastResponses = res.responses;
+    conversationId = res.conversationId;
     grid.textContent = ''; res.responses.forEach(r => grid.append(makeCard(r)));
     $('#judgeBtn').disabled = !res.responses.some(r => !r.error);
     loadHistory();
   } catch (e) { grid.textContent = ''; setStatus(e.message); }
   finally { $('#generate').disabled = false; }
+};
+
+$('#generateImage').onclick = async () => {
+  const prompt = $('#prompt').value.trim();
+  if (!prompt) return setStatus('Enter an image prompt first.');
+  $('#judgeBox').classList.add('hidden');
+  $('#judgeBtn').disabled = true;
+  setStatus('Generating image with OpenAI…');
+  const grid = $('#responses'); grid.textContent = '';
+  grid.append(makeCard({ provider: 'OpenAI', model: 'gpt-image-1', loading: true }));
+  $('#generateImage').disabled = true;
+  try {
+    const image = await api('/api/images/generate', {
+      method: 'POST',
+      body: JSON.stringify({ prompt })
+    });
+    grid.textContent = '';
+    grid.append(makeCard({ ...image, prompt }));
+    setStatus('');
+  } catch (e) {
+    grid.textContent = '';
+    setStatus(e.message);
+  } finally {
+    $('#generateImage').disabled = false;
+  }
 };
 
 $('#judgeBtn').onclick = async () => {
@@ -87,9 +120,11 @@ $('#judgeBtn').onclick = async () => {
 };
 $('#enhance').onclick = async () => {
   const prompt = $('#prompt').value.trim(); if (!prompt) return;
+  const chosen = selected();
+  if (!chosen.length) return setStatus('Select a configured model to enhance the prompt.');
   setStatus('Enhancing…');
   try {
-    const res = await api('/api/prompts/enhance', { method: 'POST', body: JSON.stringify({ prompt }) });
+    const res = await api('/api/prompts/enhance', { method: 'POST', body: JSON.stringify({ prompt, model: chosen[0] }) });
     $('#prompt').value = res.enhancedPrompt; setStatus('Edit the enhanced prompt before sending.');
   } catch (e) { setStatus(e.message); }
 };

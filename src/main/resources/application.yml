@@ -1,6 +1,8 @@
 spring:
   application:
     name: multimind-ai
+  config:
+    import: optional:file:.env[.properties]
   # PHASE 1 ONLY: database turned off so the app starts without MySQL.
   # In Phase 2 we delete the "autoconfigure" block below.
   autoconfigure:
@@ -21,3 +23,12 @@ spring:
 
 server:
   port: 8080
+
+ai:
+  providers:
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:}

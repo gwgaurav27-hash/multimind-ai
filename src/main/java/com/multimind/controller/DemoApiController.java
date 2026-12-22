@@ -6,6 +6,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.multimind.service.AiProviderService;
+import com.multimind.service.AiProviderService.ProviderException;
+import com.multimind.service.AiProviderService.ProviderInfo;
+import com.multimind.service.AiProviderService.TextResult;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,14 +24,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api")
 public class DemoApiController {
     private final Map<String, Conversation> conversations = new ConcurrentHashMap<>();
+    private final AiProviderService aiProviderService;
+
+    public DemoApiController(AiProviderService aiProviderService) {
+        this.aiProviderService = aiProviderService;
+    }
 
     @GetMapping("/providers")
-    public List<Provider> providers() {
-        return List.of(
-            new Provider("openai", "OpenAI (demo)", true, List.of("gpt-4o-mini", "gpt-4.1-mini")),
-            new Provider("gemini", "Gemini (demo)", true, List.of("gemini-2.0-flash")),
-            new Provider("claude", "Claude (demo)", true, List.of("claude-3-5-haiku"))
-        );
+    public List<ProviderInfo> providers() {
+        return aiProviderService.providers();
     }
 
     @PostMapping("/auth/register")
@@ -40,47 +47,76 @@ public class DemoApiController {
 
     @PostMapping("/chat/compare")
     public CompareResponse compare(@RequestBody CompareRequest request) {
+        requireRequest(request != null, "A comparison request is required.");
+        requireRequest(request.models() != null && !request.models().isEmpty(), "Select at least one model.");
+        String prompt = request.prompt();
+        requireRequest(prompt != null && !prompt.isBlank(), "Enter a prompt before generating a response.");
+
         String id = request.conversationId() == null || request.conversationId().isBlank()
             ? UUID.randomUUID().toString()
             : request.conversationId();
         List<ChatResponse> responses = request.models().stream()
-            .map(model -> new ChatResponse(
-                model.provider(),
-                model.model(),
-                "This is a demo response from " + model.model() + " (" + model.provider()
-                    + "). No external AI service was contacted.\n\n"
-                    + "Your prompt: " + request.prompt(),
-                120,
-                Math.max(1, request.prompt().length() / 4),
-                null
-            ))
+            .map(choice -> generateResponse(choice, prompt))
             .toList();
-        conversations.put(id, new Conversation(id, request.prompt(), responses));
+        conversations.put(id, new Conversation(id, prompt, responses));
         return new CompareResponse(id, responses);
     }
 
     @PostMapping("/chat/judge")
     public JudgeResponse judge(@RequestBody JudgeRequest request) {
-        Conversation conversation = conversations.get(request.conversationId());
+        requireRequest(request != null, "A judge request is required.");
+        Conversation conversation = request.conversationId() == null
+            ? null
+            : conversations.get(request.conversationId());
         if (conversation == null) {
-            throw new IllegalArgumentException("Conversation not found");
+            throw new ProviderException(
+                org.springframework.http.HttpStatus.NOT_FOUND,
+                "Conversation not found. Generate model responses before using the AI Judge."
+            );
         }
-        String summary = conversation.responses().stream()
-            .map(response -> response.provider() + ": " + response.content())
+        String comparison = conversation.responses().stream()
+            .filter(response -> response.error() == null)
+            .map(response -> response.provider() + " (" + response.model() + "):\n" + response.content())
             .reduce((first, second) -> first + "\n\n" + second)
-            .orElse("No model responses are available.");
+            .orElseThrow(() -> new ProviderException(
+                org.springframework.http.HttpStatus.BAD_REQUEST,
+                "There are no successful model responses to judge."
+            ));
+        ModelChoice judge = request.judge();
+        requireRequest(judge != null, "Select a model to act as judge.");
+        TextResult result = aiProviderService.generateText(
+            judge.provider(),
+            judge.model(),
+            "You are a neutral AI response evaluator. Compare the candidate answers to the user's prompt, "
+                + "identify the most accurate and useful points, and provide one concise combined answer. "
+                + "Do not claim certainty where the candidates disagree.\n\nUser prompt:\n"
+                + conversation.lastPrompt() + "\n\nCandidate answers:\n" + comparison
+        );
         return new JudgeResponse(
-            "Demo combined answer\n\n" + summary,
-            "This is a mock judge result. No external AI service was contacted."
+            result.content(),
+            "Evaluated by " + judge.provider() + " using " + judge.model() + "."
         );
     }
 
     @PostMapping("/prompts/enhance")
     public EnhanceResponse enhance(@RequestBody EnhanceRequest request) {
-        return new EnhanceResponse(
-            "Please provide a clear, accurate, and well-structured response to the following request:\n\n"
-                + request.prompt()
+        requireRequest(request != null, "An enhance request is required.");
+        requireRequest(request.prompt() != null && !request.prompt().isBlank(), "Enter a prompt before enhancing it.");
+        requireRequest(request.model() != null, "Select a configured model to enhance the prompt.");
+        TextResult result = aiProviderService.generateText(
+            request.model().provider(),
+            request.model().model(),
+            "Rewrite the following as a clear, specific prompt while preserving its original intent. "
+                + "Return only the rewritten prompt.\n\n" + request.prompt()
         );
+        return new EnhanceResponse(result.content());
+    }
+
+    @PostMapping("/images/generate")
+    public ImageResponse generateImage(@RequestBody ImageRequest request) {
+        requireRequest(request != null, "An image request is required.");
+        AiProviderService.ImageResult result = aiProviderService.generateImage(request.prompt());
+        return new ImageResponse("openai", result.model(), result.imageDataUrl(), result.latencyMs());
     }
 
     @GetMapping("/conversations")
@@ -102,12 +138,51 @@ public class DemoApiController {
     public Conversation conversation(@PathVariable String id) {
         Conversation conversation = conversations.get(id);
         if (conversation == null) {
-            throw new IllegalArgumentException("Conversation not found");
+            throw new ProviderException(
+                org.springframework.http.HttpStatus.NOT_FOUND,
+                "Conversation not found."
+            );
         }
         return conversation;
     }
 
-    public record Provider(String id, String name, boolean enabled, List<String> models) {}
+    @ExceptionHandler(ProviderException.class)
+    public ResponseEntity<Map<String, String>> handleProviderException(ProviderException exception) {
+        return ResponseEntity.status(exception.status()).body(Map.of("message", exception.getMessage()));
+    }
+
+    private ChatResponse generateResponse(ModelChoice choice, String prompt) {
+        if (choice == null) {
+            return new ChatResponse("unknown", "unknown", null, 0, 0, "Select a valid provider and model.");
+        }
+        try {
+            TextResult result = aiProviderService.generateText(choice.provider(), choice.model(), prompt);
+            return new ChatResponse(
+                choice.provider(),
+                choice.model(),
+                result.content(),
+                result.latencyMs(),
+                result.totalTokens(),
+                null
+            );
+        } catch (ProviderException exception) {
+            return new ChatResponse(
+                choice.provider(),
+                choice.model(),
+                null,
+                0,
+                0,
+                exception.getMessage()
+            );
+        }
+    }
+
+    private void requireRequest(boolean condition, String message) {
+        if (!condition) {
+            throw new ProviderException(org.springframework.http.HttpStatus.BAD_REQUEST, message);
+        }
+    }
+
     public record AuthRequest(String username, String password, String email) {}
     public record ModelChoice(String provider, String model) {}
     public record CompareRequest(String conversationId, String prompt, List<ModelChoice> models) {}
@@ -122,8 +197,10 @@ public class DemoApiController {
     public record CompareResponse(String conversationId, List<ChatResponse> responses) {}
     public record JudgeRequest(String conversationId, ModelChoice judge) {}
     public record JudgeResponse(String finalAnswer, String reasoning) {}
-    public record EnhanceRequest(String prompt) {}
+    public record EnhanceRequest(String prompt, ModelChoice model) {}
     public record EnhanceResponse(String enhancedPrompt) {}
+    public record ImageRequest(String prompt) {}
+    public record ImageResponse(String provider, String model, String imageDataUrl, int latencyMs) {}
     public record ConversationSummary(String id, String title) {}
     public record Conversation(String id, String lastPrompt, List<ChatResponse> responses) {}
 }
