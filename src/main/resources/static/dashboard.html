@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dashboard – MultiMind AI</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">🧠 MultiMind AI</div>
+    <button id="newChat">+ New chat</button>
+    <input id="search" placeholder="Search chats…">
+    <div id="history"></div>
+    <nav class="nav">
+      <a class="active" href="dashboard.html">Dashboard</a>
+      <a href="#">Council</a>
+      <a href="#">Providers</a>
+      <a href="#">Analytics</a>
+      <a href="#">Settings</a>
+    </nav>
+    <button class="ghost" id="themeBtn">Toggle theme</button>
+  </aside>
+  <main>
+    <section>
+      <h3 style="margin-bottom:8px">Choose AI models</h3>
+      <div class="chips" id="providers">Loading providers…</div>
+    </section>
+    <section>
+      <textarea id="prompt" placeholder="Ask anything…" maxlength="8000"></textarea>
+      <div class="toolbar" style="margin-top:10px">
+        <button id="generate">Generate</button>
+        <button class="ghost" id="enhance">✨ Enhance prompt</button>
+        <button class="ghost" id="judgeBtn" disabled>⚖️ AI Judge</button>
+      </div>
+      <div class="msg" id="status"></div>
+    </section>
+    <section class="grid" id="responses"></section>
+    <section class="judge hidden" id="judgeBox">
+      <strong>AI Judge – combined answer</strong>
+      <div class="body" id="judgeBody"></div>
+    </section>
+  </main>
+</div>
+<script src="js/app.js"></script>
+</body>
+</html>

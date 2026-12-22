@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Login – MultiMind AI</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <section class="hero">
+    <form class="auth-box" id="authForm">
+      <h2 id="title">Log in</h2>
+      <input id="username" placeholder="Username" required minlength="3" autocomplete="username">
+      <input id="email" type="email" placeholder="Email" class="hidden" autocomplete="email">
+      <input id="password" type="password" placeholder="Password" required minlength="8" autocomplete="current-password">
+      <div class="msg" id="msg"></div>
+      <button type="submit" id="submitBtn">Log in</button>
+      <a href="#" id="toggle">No account? Register</a>
+    </form>
+  </section>
+  <script>
+    let register = false;
+    const $ = id => document.getElementById(id);
+    $('toggle').onclick = e => {
+      e.preventDefault(); register = !register;
+      $('title').textContent = $('submitBtn').textContent = register ? 'Register' : 'Log in';
+      $('email').classList.toggle('hidden', !register);
+      $('email').required = register;
+      $('toggle').textContent = register ? 'Have an account? Log in' : 'No account? Register';
+    };
+    $('authForm').onsubmit = async e => {
+      e.preventDefault(); $('msg').textContent = '';
+      const body = { username: $('username').value, password: $('password').value };
+      if (register) body.email = $('email').value;
+      try {
+        const r = await fetch(register ? '/api/auth/register' : '/api/auth/login', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          credentials: 'include', body: JSON.stringify(body)
+        });
+        if (!r.ok) throw new Error((await r.json().catch(()=>({}))).message || 'Backend not ready yet (built in Phase 3).');
+        location.href = 'dashboard.html';
+      } catch (err) {
+        $('msg').textContent = err.message;
+      }
+    };
+  </script>
+</body>
+</html>
