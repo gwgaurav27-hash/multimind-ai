@@ -9,8 +9,12 @@ Java 21 · Spring Boot · Spring Security · Spring Data JPA · MySQL · HTML/CS
 ## Run locally
 1. Install JDK 21 or newer.
 2. In PowerShell, run `Copy-Item .env.example .env`, then open `.env` and add the provider API keys you use.
-3. From the project folder, run `.\mvnw.cmd spring-boot:run`. The Maven Wrapper downloads Maven automatically the first time, so a separate Maven install is not needed.
-4. Open http://localhost:8080 in your browser. Do not open the HTML file directly; the Java backend must be running for the API integrations to work.
+3. Double-click `start-multimind.cmd` in the project folder. It starts the backend if needed, waits for it to respond, and opens the dashboard. The Maven Wrapper downloads Maven automatically the first time, so a separate Maven install is not needed.
+
+You can also start the backend from PowerShell with `.\mvnw.cmd spring-boot:run`, then
+open http://localhost:8080/dashboard.html. Keep the backend console open while using the
+app; closing it stops the local server and makes the browser show “site can’t be reached.”
+Do not open the HTML file directly; the Java backend must be running for the API integrations to work.
 
 If port 8080 is already in use, run `$env:SERVER_PORT=8081; .\mvnw.cmd spring-boot:run`
 in PowerShell and open http://localhost:8081 instead.
