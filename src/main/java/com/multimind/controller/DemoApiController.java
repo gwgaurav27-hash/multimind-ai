@@ -4,6 +4,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.multimind.service.AiProviderService;
@@ -55,9 +57,13 @@ public class DemoApiController {
         String id = request.conversationId() == null || request.conversationId().isBlank()
             ? UUID.randomUUID().toString()
             : request.conversationId();
-        List<ChatResponse> responses = request.models().stream()
-            .map(choice -> generateResponse(choice, prompt))
-            .toList();
+        List<ChatResponse> responses;
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<CompletableFuture<ChatResponse>> pending = request.models().stream()
+                .map(choice -> CompletableFuture.supplyAsync(() -> generateResponse(choice, prompt), executor))
+                .toList();
+            responses = pending.stream().map(CompletableFuture::join).toList();
+        }
         conversations.put(id, new Conversation(id, prompt, responses));
         return new CompareResponse(id, responses);
     }

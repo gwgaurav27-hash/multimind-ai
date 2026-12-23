@@ -17,32 +17,53 @@ import org.springframework.web.client.RestClientResponseException;
 @Service
 public class AiProviderService {
     private static final String OPENAI_MODEL = "gpt-4.1-mini";
-    private static final String GEMINI_MODEL = "gemini-2.5-flash";
-    private static final String CLAUDE_MODEL = "claude-3-5-haiku-latest";
-    private static final String IMAGE_MODEL = "gpt-image-1";
+    private static final String GEMINI_MODEL = "gemini-helium";
+    private static final String CLAUDE_MODEL = "claude-haiku-5-5";
+    private static final String IMAGE_MODEL = "gpt-image-2.5-flare";
 
     private final RestClient restClient;
     private final String openAiKey;
     private final String geminiKey;
     private final String anthropicKey;
+    private final String openAiModel;
+    private final String geminiModel;
+    private final String claudeModel;
+    private final String imageModel;
 
     public AiProviderService(
-        RestClient.Builder restClientBuilder,
+        RestClient restClient,
         @Value("${ai.providers.openai.api-key:}") String openAiKey,
         @Value("${ai.providers.gemini.api-key:}") String geminiKey,
-        @Value("${ai.providers.anthropic.api-key:}") String anthropicKey
+        @Value("${ai.providers.anthropic.api-key:}") String anthropicKey,
+        @Value("${ai.providers.openai.model:" + OPENAI_MODEL + "}") String openAiModel,
+        @Value("${ai.providers.gemini.model:" + GEMINI_MODEL + "}") String geminiModel,
+        @Value("${ai.providers.anthropic.model:" + CLAUDE_MODEL + "}") String claudeModel,
+        @Value("${ai.providers.openai.image-model:" + IMAGE_MODEL + "}") String imageModel
     ) {
-        this.restClient = restClientBuilder.build();
+        this.restClient = restClient;
         this.openAiKey = openAiKey;
         this.geminiKey = geminiKey;
         this.anthropicKey = anthropicKey;
+        this.openAiModel = openAiModel;
+        this.geminiModel = geminiModel;
+        this.claudeModel = claudeModel;
+        this.imageModel = imageModel;
     }
 
     public List<ProviderInfo> providers() {
         return List.of(
-            new ProviderInfo("openai", "OpenAI", configured(openAiKey), List.of(OPENAI_MODEL)),
-            new ProviderInfo("gemini", "Gemini", configured(geminiKey), List.of(GEMINI_MODEL)),
-            new ProviderInfo("claude", "Claude", configured(anthropicKey), List.of(CLAUDE_MODEL))
+            new ProviderInfo(
+                "openai", "OpenAI", configured(openAiKey), List.of(openAiModel),
+                "OPENAI_API_KEY", "https://platform.openai.com/api-keys"
+            ),
+            new ProviderInfo(
+                "gemini", "Gemini", configured(geminiKey), List.of(geminiModel),
+                "GEMINI_API_KEY", "https://aistudio.google.com/app/apikey"
+            ),
+            new ProviderInfo(
+                "claude", "Claude", configured(anthropicKey), List.of(claudeModel),
+                "ANTHROPIC_API_KEY", "https://platform.claude.com/settings/keys"
+            )
         );
     }
 
@@ -50,9 +71,9 @@ public class AiProviderService {
         requirePrompt(prompt);
         String normalizedProvider = provider == null ? "" : provider.toLowerCase(Locale.ROOT);
         String expectedModel = switch (normalizedProvider) {
-            case "openai" -> OPENAI_MODEL;
-            case "gemini" -> GEMINI_MODEL;
-            case "claude" -> CLAUDE_MODEL;
+            case "openai" -> openAiModel;
+            case "gemini" -> geminiModel;
+            case "claude" -> claudeModel;
             default -> throw new ProviderException(HttpStatus.BAD_REQUEST, "Unknown AI provider.");
         };
         if (!expectedModel.equals(model)) {
@@ -118,7 +139,7 @@ public class AiProviderService {
             "https://api.openai.com/v1/images/generations",
             Map.of("Authorization", "Bearer " + openAiKey),
             Map.of(
-                "model", IMAGE_MODEL,
+                "model", imageModel,
                 "prompt", prompt,
                 "size", "1024x1024",
                 "output_format", "png"
@@ -132,7 +153,7 @@ public class AiProviderService {
         } else {
             throw invalidResponse("OpenAI image");
         }
-        return new ImageResult(IMAGE_MODEL, imageDataUrl, elapsedMillis(start));
+        return new ImageResult(imageModel, imageDataUrl, elapsedMillis(start));
     }
 
     private JsonNode postJson(
@@ -152,10 +173,17 @@ public class AiProviderService {
             }
             return response;
         } catch (RestClientResponseException exception) {
+            int status = exception.getStatusCode().value();
+            String reason = switch (status) {
+                case 401, 403 -> " Check that your API key is valid and has access to this model.";
+                case 404 -> " The configured model may be unavailable to your account; check the model setting.";
+                case 429 -> " Check your provider's rate limits, usage quota, and billing.";
+                default -> " Check the model and API access.";
+            };
             throw new ProviderException(
                 HttpStatus.BAD_GATEWAY,
                 providerName + " rejected the request (HTTP " + exception.getStatusCode().value()
-                    + "). Check that the selected model is available to your API key."
+                    + ")." + reason
             );
         } catch (ResourceAccessException exception) {
             throw new ProviderException(
@@ -269,7 +297,14 @@ public class AiProviderService {
         return (int) ((System.nanoTime() - start) / 1_000_000);
     }
 
-    public record ProviderInfo(String id, String name, boolean enabled, List<String> models) {}
+    public record ProviderInfo(
+        String id,
+        String name,
+        boolean enabled,
+        List<String> models,
+        String environmentVariable,
+        String setupUrl
+    ) {}
     public record TextResult(String content, int totalTokens, int latencyMs) {}
     public record ImageResult(String model, String imageDataUrl, int latencyMs) {}
 
