@@ -37,6 +37,9 @@ renders the returned image in the dashboard. Provider calls time out with a clea
 rather than leaving the page waiting forever.
 Provider accounts may require billing or model access. Missing keys and provider/API
 errors are shown as actionable errors; the app does not substitute mock AI answers.
+Temporary provider outages are retried twice automatically. HTTP 429 errors cannot be
+fixed by the app: wait if rate-limited, or check the provider account's billing and usage
+quota if the limit has been exhausted.
 
 Default text models are `gpt-4.1-mini` and `gemini-helium`; image generation uses
 `gpt-image-2.5-flare`. If your account does not have access to a default model, set

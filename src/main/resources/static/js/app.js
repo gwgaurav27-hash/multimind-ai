@@ -40,7 +40,7 @@ async function loadProviders() {
         { type: 'checkbox', disabled: !p.enabled, value: p.id });
       cb.style.width = 'auto';
       const name = document.createElement('span');
-      name.textContent = p.name + (p.enabled ? ' · connected' : ' · API key missing');
+      name.textContent = p.name + (p.enabled ? ' · key configured' : ' · API key missing');
       const sel = document.createElement('select'); sel.dataset.provider = p.id;
       (p.models || []).forEach(m => sel.add(new Option(m, m)));
       providerLabel.append(cb, name);

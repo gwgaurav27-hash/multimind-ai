@@ -19,6 +19,8 @@ public class AiProviderService {
     private static final String OPENAI_MODEL = "gpt-4.1-mini";
     private static final String GEMINI_MODEL = "gemini-helium";
     private static final String IMAGE_MODEL = "gpt-image-2.5-flare";
+    private static final int MAX_PROVIDER_RETRIES = 2;
+    private static final long INITIAL_RETRY_DELAY_MILLIS = 500;
 
     private final RestClient restClient;
     private final String openAiKey;
@@ -141,36 +143,62 @@ public class AiProviderService {
         Map<String, Object> body,
         String providerName
     ) {
-        try {
-            RestClient.RequestBodySpec request = restClient.post()
-                .uri(url)
-                .contentType(MediaType.APPLICATION_JSON);
-            headers.forEach(request::header);
-            JsonNode response = request.body(body).retrieve().body(JsonNode.class);
-            if (response == null) {
+        for (int attempt = 0; ; attempt++) {
+            try {
+                RestClient.RequestBodySpec request = restClient.post()
+                    .uri(url)
+                    .contentType(MediaType.APPLICATION_JSON);
+                headers.forEach(request::header);
+                JsonNode response = request.body(body).retrieve().body(JsonNode.class);
+                if (response == null) {
+                    throw invalidResponse(providerName);
+                }
+                return response;
+            } catch (RestClientResponseException exception) {
+                int status = exception.getStatusCode().value();
+                if (isTransientStatus(status) && attempt < MAX_PROVIDER_RETRIES) {
+                    waitBeforeRetry(attempt, providerName);
+                    continue;
+                }
+                String reason = switch (status) {
+                    case 401, 403 -> " Check that your API key is valid and has access to this model.";
+                    case 404 -> " The configured model may be unavailable to your account; check the model setting.";
+                    case 429 -> " Wait briefly if this is a rate limit. If your usage quota is exhausted, enable billing or increase your provider's usage limit.";
+                    case 502, 503, 504 -> " The service is temporarily unavailable or overloaded. Try again in a minute.";
+                    default -> " Check the model and API access.";
+                };
+                throw new ProviderException(
+                    HttpStatus.BAD_GATEWAY,
+                    providerName + " rejected the request (HTTP " + status + ")." + reason
+                );
+            } catch (ResourceAccessException exception) {
+                if (attempt < MAX_PROVIDER_RETRIES) {
+                    waitBeforeRetry(attempt, providerName);
+                    continue;
+                }
+                throw new ProviderException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Could not reach " + providerName + " after retries. Check your network connection and try again."
+                );
+            } catch (RestClientException exception) {
                 throw invalidResponse(providerName);
             }
-            return response;
-        } catch (RestClientResponseException exception) {
-            int status = exception.getStatusCode().value();
-            String reason = switch (status) {
-                case 401, 403 -> " Check that your API key is valid and has access to this model.";
-                case 404 -> " The configured model may be unavailable to your account; check the model setting.";
-                case 429 -> " Check your provider's rate limits, usage quota, and billing.";
-                default -> " Check the model and API access.";
-            };
+        }
+    }
+
+    private boolean isTransientStatus(int status) {
+        return status == 502 || status == 503 || status == 504;
+    }
+
+    private void waitBeforeRetry(int attempt, String providerName) {
+        try {
+            Thread.sleep(INITIAL_RETRY_DELAY_MILLIS << attempt);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
             throw new ProviderException(
-                HttpStatus.BAD_GATEWAY,
-                providerName + " rejected the request (HTTP " + exception.getStatusCode().value()
-                    + ")." + reason
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "The request to " + providerName + " was interrupted while waiting to retry."
             );
-        } catch (ResourceAccessException exception) {
-            throw new ProviderException(
-                HttpStatus.BAD_GATEWAY,
-                "Could not reach " + providerName + ". Check your network connection and try again."
-            );
-        } catch (RestClientException exception) {
-            throw invalidResponse(providerName);
         }
     }
 

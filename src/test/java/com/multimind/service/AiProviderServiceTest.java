@@ -140,8 +140,39 @@ class AiProviderServiceTest {
         assertThatThrownBy(() -> service.generateText("openai", "gpt-4.1-mini", "Hello"))
             .isInstanceOf(AiProviderService.ProviderException.class)
             .hasMessageContaining("HTTP 429")
-            .hasMessageContaining("rate limits")
+            .hasMessageContaining("usage quota")
             .hasMessageNotContaining("openai-test-key");
+        server.verify();
+    }
+
+    @Test
+    void retriesTemporaryProviderOutageAndSucceeds() {
+        String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent";
+        server.expect(requestTo(url))
+            .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        server.expect(requestTo(url))
+            .andRespond(withSuccess("""
+                {"candidates":[{"content":{"parts":[{"text":"Recovered response"}]}}]}
+                """, MediaType.APPLICATION_JSON));
+
+        AiProviderService.TextResult result = service.generateText("gemini", "gemini-helium", "Hello");
+
+        assertThat(result.content()).isEqualTo("Recovered response");
+        server.verify();
+    }
+
+    @Test
+    void explainsTemporaryProviderOutageAfterRetries() {
+        String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent";
+        for (int attempt = 0; attempt <= 2; attempt++) {
+            server.expect(requestTo(url))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        }
+
+        assertThatThrownBy(() -> service.generateText("gemini", "gemini-helium", "Hello"))
+            .isInstanceOf(AiProviderService.ProviderException.class)
+            .hasMessageContaining("HTTP 503")
+            .hasMessageContaining("temporarily unavailable or overloaded");
         server.verify();
     }
 }
