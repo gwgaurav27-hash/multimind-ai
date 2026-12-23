@@ -41,6 +41,8 @@ main{padding:24px;overflow:auto;display:flex;flex-direction:column;gap:18px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--border);
   padding:8px 12px;border-radius:999px;font-size:.9rem}
+.chip label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.chip a{font-size:.8rem;white-space:nowrap}
 .chip.off{opacity:.45}
 .chip select{width:auto;padding:4px 6px;font-size:.8rem}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap}
@@ -50,6 +52,7 @@ main{padding:24px;overflow:auto;display:flex;flex-direction:column;gap:18px}
 .rcard.picked{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .rcard h3{font-size:1rem;display:flex;justify-content:space-between}
 .rcard .body{white-space:pre-wrap;line-height:1.55;font-size:.95rem}
+.rcard img{display:block;width:100%;height:auto;border-radius:10px}
 .rcard .meta{color:var(--muted);font-size:.8rem}
 .rcard.error .body{color:var(--err)}
 .spinner{width:18px;height:18px;border:3px solid var(--border);border-top-color:var(--accent);
