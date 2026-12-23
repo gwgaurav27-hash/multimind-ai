@@ -115,7 +115,7 @@ $('#generateImage').onclick = async () => {
   $('#judgeBtn').disabled = true;
   setStatus('Generating image with OpenAI…');
   const grid = $('#responses'); grid.textContent = '';
-  grid.append(makeCard({ provider: 'OpenAI', model: 'gpt-image-1', loading: true }));
+  grid.append(makeCard({ provider: 'OpenAI', model: 'Image generation', loading: true }));
   $('#generateImage').disabled = true;
   try {
     const image = await api('/api/images/generate', {

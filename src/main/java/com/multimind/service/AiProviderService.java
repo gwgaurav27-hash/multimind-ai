@@ -18,35 +18,28 @@ import org.springframework.web.client.RestClientResponseException;
 public class AiProviderService {
     private static final String OPENAI_MODEL = "gpt-4.1-mini";
     private static final String GEMINI_MODEL = "gemini-helium";
-    private static final String CLAUDE_MODEL = "claude-haiku-5-5";
     private static final String IMAGE_MODEL = "gpt-image-2.5-flare";
 
     private final RestClient restClient;
     private final String openAiKey;
     private final String geminiKey;
-    private final String anthropicKey;
     private final String openAiModel;
     private final String geminiModel;
-    private final String claudeModel;
     private final String imageModel;
 
     public AiProviderService(
         RestClient restClient,
         @Value("${ai.providers.openai.api-key:}") String openAiKey,
         @Value("${ai.providers.gemini.api-key:}") String geminiKey,
-        @Value("${ai.providers.anthropic.api-key:}") String anthropicKey,
         @Value("${ai.providers.openai.model:" + OPENAI_MODEL + "}") String openAiModel,
         @Value("${ai.providers.gemini.model:" + GEMINI_MODEL + "}") String geminiModel,
-        @Value("${ai.providers.anthropic.model:" + CLAUDE_MODEL + "}") String claudeModel,
         @Value("${ai.providers.openai.image-model:" + IMAGE_MODEL + "}") String imageModel
     ) {
         this.restClient = restClient;
         this.openAiKey = openAiKey;
         this.geminiKey = geminiKey;
-        this.anthropicKey = anthropicKey;
         this.openAiModel = openAiModel;
         this.geminiModel = geminiModel;
-        this.claudeModel = claudeModel;
         this.imageModel = imageModel;
     }
 
@@ -59,10 +52,6 @@ public class AiProviderService {
             new ProviderInfo(
                 "gemini", "Gemini", configured(geminiKey), List.of(geminiModel),
                 "GEMINI_API_KEY", "https://aistudio.google.com/app/apikey"
-            ),
-            new ProviderInfo(
-                "claude", "Claude", configured(anthropicKey), List.of(claudeModel),
-                "ANTHROPIC_API_KEY", "https://platform.claude.com/settings/keys"
             )
         );
     }
@@ -73,7 +62,6 @@ public class AiProviderService {
         String expectedModel = switch (normalizedProvider) {
             case "openai" -> openAiModel;
             case "gemini" -> geminiModel;
-            case "claude" -> claudeModel;
             default -> throw new ProviderException(HttpStatus.BAD_REQUEST, "Unknown AI provider.");
         };
         if (!expectedModel.equals(model)) {
@@ -86,7 +74,7 @@ public class AiProviderService {
         String key = switch (normalizedProvider) {
             case "openai" -> openAiKey;
             case "gemini" -> geminiKey;
-            default -> anthropicKey;
+            default -> throw new ProviderException(HttpStatus.BAD_REQUEST, "Unknown AI provider.");
         };
         requireKey(normalizedProvider, key);
 
@@ -107,22 +95,13 @@ public class AiProviderService {
                 Map.of("contents", List.of(Map.of("parts", List.of(Map.of("text", prompt))))),
                 "Gemini"
             );
-            default -> postJson(
-                "https://api.anthropic.com/v1/messages",
-                Map.of("x-api-key", anthropicKey, "anthropic-version", "2023-06-01"),
-                Map.of(
-                    "model", model,
-                    "max_tokens", 2048,
-                    "messages", List.of(Map.of("role", "user", "content", prompt))
-                ),
-                "Claude"
-            );
+            default -> throw new ProviderException(HttpStatus.BAD_REQUEST, "Unknown AI provider.");
         };
 
         String content = switch (normalizedProvider) {
             case "openai" -> openAiContent(response);
             case "gemini" -> geminiContent(response);
-            default -> claudeContent(response);
+            default -> throw new ProviderException(HttpStatus.BAD_REQUEST, "Unknown AI provider.");
         };
         if (content.isBlank()) {
             throw invalidResponse(normalizedProvider);
@@ -228,25 +207,10 @@ public class AiProviderService {
         return result.toString();
     }
 
-    private String claudeContent(JsonNode response) {
-        StringBuilder result = new StringBuilder();
-        response.path("content").forEach(part -> {
-            if ("text".equals(part.path("type").asText()) && part.hasNonNull("text")) {
-                if (!result.isEmpty()) {
-                    result.append('\n');
-                }
-                result.append(part.path("text").asText());
-            }
-        });
-        return result.toString();
-    }
-
     private int tokenCount(String provider, JsonNode response) {
         return switch (provider) {
             case "openai" -> response.path("usage").path("total_tokens").asInt(0);
-            case "gemini" -> response.path("usageMetadata").path("totalTokenCount").asInt(0);
-            default -> response.path("usage").path("input_tokens").asInt(0)
-                + response.path("usage").path("output_tokens").asInt(0);
+            default -> response.path("usageMetadata").path("totalTokenCount").asInt(0);
         };
     }
 
@@ -254,8 +218,7 @@ public class AiProviderService {
         if (!configured(key)) {
             String variable = switch (provider) {
                 case "openai" -> "OPENAI_API_KEY";
-                case "gemini" -> "GEMINI_API_KEY";
-                default -> "ANTHROPIC_API_KEY";
+                default -> "GEMINI_API_KEY";
             };
             throw new ProviderException(
                 HttpStatus.SERVICE_UNAVAILABLE,
@@ -281,8 +244,7 @@ public class AiProviderService {
     private String providerName(String provider) {
         return switch (provider) {
             case "openai" -> "OpenAI";
-            case "gemini" -> "Gemini";
-            default -> "Claude";
+            default -> "Gemini";
         };
     }
 

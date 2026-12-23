@@ -1,6 +1,6 @@
 # MultiMind AI – All AI in One Place
 
-Send one prompt to multiple AI models (OpenAI, Gemini, Claude), compare answers
+Send one prompt to multiple AI models (OpenAI and Gemini), compare answers
 side by side, and let an AI Judge produce one combined answer.
 
 ## Tech stack
@@ -25,7 +25,6 @@ never commit keys or put them in browser code.
 |---|---|---|
 | `OPENAI_API_KEY` | OpenAI text and image generation | [OpenAI API keys](https://platform.openai.com/api-keys) |
 | `GEMINI_API_KEY` | Google Gemini text | [Google AI Studio](https://aistudio.google.com/app/apikey) |
-| `ANTHROPIC_API_KEY` | Anthropic Claude text | [Anthropic Console](https://console.anthropic.com/settings/keys) |
 
 Only configured providers are enabled in the dashboard; each missing provider has a
 **Get key** link. Comparisons call the selected providers concurrently through the
@@ -35,10 +34,10 @@ rather than leaving the page waiting forever.
 Provider accounts may require billing or model access. Missing keys and provider/API
 errors are shown as actionable errors; the app does not substitute mock AI answers.
 
-Default models are `gpt-4.1-mini`, `gemini-helium`, and `claude-haiku-5-5` for text,
-and `gpt-image-2.5-flare` for images. If your account does not have access to a default
-model, set `OPENAI_TEXT_MODEL`, `GEMINI_MODEL`, `ANTHROPIC_MODEL`, or
-`OPENAI_IMAGE_MODEL` in `.env` to a model available to your account, then restart.
+Default text models are `gpt-4.1-mini` and `gemini-helium`; image generation uses
+`gpt-image-2.5-flare`. If your account does not have access to a default model, set
+`OPENAI_TEXT_MODEL`, `GEMINI_MODEL`, or `OPENAI_IMAGE_MODEL` in `.env` to a model
+available to your account, then restart.
 You can compare with the prompt: “Compare solar and wind power for a small home.
 Explain the trade-offs simply.” Use an image description with the image button.
 

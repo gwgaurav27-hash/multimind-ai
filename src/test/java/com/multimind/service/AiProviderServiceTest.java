@@ -29,10 +29,8 @@ class AiProviderServiceTest {
             builder.build(),
             "openai-test-key",
             "gemini-test-key",
-            "anthropic-test-key",
             "gpt-4.1-mini",
             "gemini-helium",
-            "claude-haiku-5-5",
             "gpt-image-2.5-flare"
         );
     }
@@ -78,29 +76,6 @@ class AiProviderServiceTest {
     }
 
     @Test
-    void mapsClaudeMessagesResponseAndTokenCounts() {
-        server.expect(requestTo("https://api.anthropic.com/v1/messages"))
-            .andExpect(method(HttpMethod.POST))
-            .andExpect(header("x-api-key", "anthropic-test-key"))
-            .andExpect(header("anthropic-version", "2023-06-01"))
-            .andExpect(content().json("""
-                {"model":"claude-haiku-5-5","max_tokens":2048,
-                 "messages":[{"role":"user","content":"Hello"}]}
-                """))
-            .andRespond(withSuccess("""
-                {"content":[{"type":"text","text":"Hello from Claude"}],
-                 "usage":{"input_tokens":8,"output_tokens":9}}
-                """, MediaType.APPLICATION_JSON));
-
-        AiProviderService.TextResult result =
-            service.generateText("claude", "claude-haiku-5-5", "Hello");
-
-        assertThat(result.content()).isEqualTo("Hello from Claude");
-        assertThat(result.totalTokens()).isEqualTo(17);
-        server.verify();
-    }
-
-    @Test
     void mapsOpenAiImageBase64ToBrowserRenderableDataUrl() {
         server.expect(requestTo("https://api.openai.com/v1/images/generations"))
             .andExpect(method(HttpMethod.POST))
@@ -125,10 +100,8 @@ class AiProviderServiceTest {
             RestClient.builder().build(),
             "",
             "",
-            "",
             "gpt-4.1-mini",
             "gemini-helium",
-            "claude-haiku-5-5",
             "gpt-image-2.5-flare"
         );
 
@@ -139,19 +112,21 @@ class AiProviderServiceTest {
         assertThatThrownBy(() -> unconfigured.generateImage("A lion"))
             .isInstanceOf(AiProviderService.ProviderException.class)
             .hasMessageContaining("Set OPENAI_API_KEY");
+        assertThatThrownBy(() -> unconfigured.generateText("unsupported", "unknown", "Hello"))
+            .isInstanceOf(AiProviderService.ProviderException.class)
+            .hasMessageContaining("Unknown AI provider");
     }
 
     @Test
     void exposesCurrentModelsAndOfficialCredentialSetupLinks() {
         assertThat(service.providers()).extracting(AiProviderService.ProviderInfo::id)
-            .containsExactly("openai", "gemini", "claude");
+            .containsExactly("openai", "gemini");
         assertThat(service.providers()).extracting(provider -> provider.models().get(0))
-            .containsExactly("gpt-4.1-mini", "gemini-helium", "claude-haiku-5-5");
+            .containsExactly("gpt-4.1-mini", "gemini-helium");
         assertThat(service.providers()).extracting(AiProviderService.ProviderInfo::setupUrl)
             .containsExactly(
                 "https://platform.openai.com/api-keys",
-                "https://aistudio.google.com/app/apikey",
-                "https://platform.claude.com/settings/keys"
+                "https://aistudio.google.com/app/apikey"
             );
     }
 
